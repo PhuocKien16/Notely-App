@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.noteapp.repository.UserRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.Job
@@ -15,6 +16,7 @@ import kotlinx.coroutines.launch
 
 class AuthViewModel(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    private val userRepository: UserRepository = UserRepository(),
 ) : ViewModel() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -35,6 +37,19 @@ class AuthViewModel(
 
     var currentUser by mutableStateOf<FirebaseUser?>(auth.currentUser)
         private set
+
+    var currentUserRole by mutableStateOf("user")
+        private set
+
+    init {
+        // If user is already signed in when the app starts, load their role immediately
+        val existingUid = auth.currentUser?.uid
+        if (!existingUid.isNullOrBlank()) {
+            viewModelScope.launch {
+                currentUserRole = userRepository.getUserRole(existingUid)
+            }
+        }
+    }
 
     private fun postToMain(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -85,6 +100,10 @@ class AuthViewModel(
                     if (task.isSuccessful) {
                         currentUser = auth.currentUser
                         isLoginSuccess = true
+                        val uid = auth.currentUser?.uid.orEmpty()
+                        viewModelScope.launch {
+                            currentUserRole = userRepository.getUserRole(uid)
+                        }
                     } else {
                         errorMessage = task.exception?.message ?: "Login failed"
                     }
@@ -108,6 +127,19 @@ class AuthViewModel(
                 endAuthOperation(gen) {
                     isLoading = false
                     if (task.isSuccessful) {
+                        val newUser = auth.currentUser
+                        if (newUser != null) {
+                            val assignedRole = if (newUser.email?.trim()
+                                    ?.lowercase() in ADMIN_EMAILS
+                            ) "admin" else "user"
+                            viewModelScope.launch {
+                                userRepository.createUserProfile(
+                                    uid = newUser.uid,
+                                    email = newUser.email.orEmpty(),
+                                    role = assignedRole,
+                                )
+                            }
+                        }
                         auth.signOut()
                         currentUser = null
                         isRegisterSuccess = true
@@ -125,6 +157,7 @@ class AuthViewModel(
         isLoading = false
         auth.signOut()
         currentUser = null
+        currentUserRole = "user"
         isLoginSuccess = false
         errorMessage = null
     }
@@ -143,5 +176,10 @@ class AuthViewModel(
 
     companion object {
         private const val AUTH_TIMEOUT_MS = 45_000L
+
+        /** Emails that are automatically granted "admin" role on registration. */
+        private val ADMIN_EMAILS = setOf(
+            "admin@gmail.com",
+        )
     }
 }

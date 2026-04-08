@@ -61,6 +61,22 @@ class NoteRepository(
         awaitClose { registration.remove() }
     }
 
+    /** Admin only: fetch ALL notes across every user account. */
+    fun getAllNotes(): Flow<List<Note>> = callbackFlow {
+        val registration = db.collection(Constants.NOTES_COLLECTION)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                val list = snapshot?.documents?.mapNotNull { doc ->
+                    doc.toObject(Note::class.java)?.copy(id = doc.id)
+                } ?: emptyList()
+                trySend(list)
+            }
+        awaitClose { registration.remove() }
+    }
+
     suspend fun addNote(
         note: Note,
         fileUri: Uri?,

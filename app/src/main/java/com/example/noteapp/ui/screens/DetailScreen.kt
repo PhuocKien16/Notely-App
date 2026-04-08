@@ -57,6 +57,7 @@ fun DetailScreen(
     }
 
     val note = noteViewModel.selectedNote
+    val isAdmin = noteViewModel.currentUserRole == "admin"
     var showDeleteDialog by remember { mutableStateOf(false) }
     val imageUrls = note?.imageAttachmentUrls().orEmpty()
 
@@ -71,7 +72,7 @@ fun DetailScreen(
                     }
                 },
                 actions = {
-                    if (note != null) {
+                    if (note != null && isAdmin) {
                         IconButton(onClick = { onEditNote(note.id) }) {
                             Icon(Icons.Default.Edit, contentDescription = "Sửa")
                         }

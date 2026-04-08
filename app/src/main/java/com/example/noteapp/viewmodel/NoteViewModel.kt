@@ -39,6 +39,8 @@ class NoteViewModel(
     var selectedNote by mutableStateOf<Note?>(null)
         private set
 
+    var currentUserRole by mutableStateOf("user")
+
     private val _uiEvent = MutableSharedFlow<NoteUiEvent>(extraBufferCapacity = 1)
     val uiEvent = _uiEvent.asSharedFlow()
 
@@ -51,7 +53,9 @@ class NoteViewModel(
             return
         }
         notesCollectJob = viewModelScope.launch {
-            repository.getNotes(userId)
+            // Tất cả tài khoản đều xem được toàn bộ note
+            // Phân quyền chỉ áp dụng cho thêm/sửa/xóa
+            repository.getAllNotes()
                 .catch { e ->
                     errorMessage = e.message ?: "Failed to load notes"
                     emit(emptyList())
@@ -98,6 +102,10 @@ class NoteViewModel(
         selectedUri: Uri?,
         context: Context,
     ) {
+        if (currentUserRole != "admin") {
+            errorMessage = "Permission denied"
+            return
+        }
         val uid = FirebaseAuth.getInstance().currentUser?.uid
         if (uid.isNullOrBlank()) {
             errorMessage = "Not logged in. Please sign in again."
@@ -140,6 +148,10 @@ class NoteViewModel(
         newFileUri: Uri?,
         context: Context,
     ) {
+        if (currentUserRole != "admin") {
+            errorMessage = "Permission denied"
+            return
+        }
         if (title.isBlank() || content.isBlank()) {
             errorMessage = "Title and content are required"
             return
@@ -170,6 +182,10 @@ class NoteViewModel(
     }
 
     fun deleteNote(noteId: String) {
+        if (currentUserRole != "admin") {
+            errorMessage = "Permission denied"
+            return
+        }
         viewModelScope.launch {
             isLoading = true
             errorMessage = null

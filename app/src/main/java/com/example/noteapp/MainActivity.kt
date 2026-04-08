@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -62,6 +63,12 @@ fun AppNavigation() {
     val authViewModel: AuthViewModel = viewModel()
     val noteViewModel: NoteViewModel = viewModel()
 
+    // Keep NoteViewModel role in sync with the authenticated user's role
+    val currentRole = authViewModel.currentUserRole
+    LaunchedEffect(currentRole) {
+        noteViewModel.currentUserRole = currentRole
+    }
+
     val startDestination =
         if (FirebaseAuth.getInstance().currentUser != null) "home" else "login"
 
@@ -114,7 +121,10 @@ fun AppNavigation() {
                 noteViewModel = noteViewModel,
                 authViewModel = authViewModel,
                 onNavigateToAddNote = {
-                    navController.navigate("add_note")
+                    // Double-guard: FAB is hidden for users, but check here too
+                    if (authViewModel.currentUserRole == "admin") {
+                        navController.navigate("add_note")
+                    }
                 },
                 onNavigateToDetailNote = { noteId ->
                     navController.navigate("detail_note/$noteId")

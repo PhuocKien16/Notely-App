@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -57,9 +58,14 @@ fun HomeScreen(
 ) {
     val themeUi = LocalThemeUiController.current
     val userId = authViewModel.currentUser?.uid.orEmpty()
+    // Dùng role từ AuthViewModel (được load từ Firestore sau khi đăng nhập)
+    val role = authViewModel.currentUserRole
+    val isAdmin = role == "admin"
 
-    LaunchedEffect(userId) {
+    // Đồng bộ role sang NoteViewModel rồi mới load notes
+    LaunchedEffect(userId, role) {
         if (userId.isNotEmpty()) {
+            noteViewModel.currentUserRole = role
             noteViewModel.loadNotes(userId)
         }
     }
@@ -89,6 +95,25 @@ fun HomeScreen(
                     )
                 },
                 actions = {
+                    // Role badge
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (isAdmin)
+                            MaterialTheme.colorScheme.primaryContainer
+                        else
+                            MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.padding(end = 4.dp),
+                    ) {
+                        Text(
+                            text = if (isAdmin) "Admin" else "User",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isAdmin)
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            else
+                                MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
                     IconButton(onClick = themeUi.toggleDarkTheme) {
                         Icon(
                             imageVector = if (themeUi.isDarkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
@@ -108,18 +133,21 @@ fun HomeScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = onNavigateToAddNote,
-                modifier = Modifier.size(60.dp),
-                shape = RoundedCornerShape(18.dp),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ) {
-                Icon(
-                    Icons.Default.Add,
-                    contentDescription = "Add note",
-                    modifier = Modifier.size(30.dp),
-                )
+            // Only admins can add notes
+            if (isAdmin) {
+                FloatingActionButton(
+                    onClick = onNavigateToAddNote,
+                    modifier = Modifier.size(60.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ) {
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = "Add note",
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
             }
         },
     ) { innerPadding ->
@@ -187,8 +215,11 @@ fun HomeScreen(
                                     note = note,
                                     onClick = { onNavigateToDetailNote(note.id) },
                                     onLongClick = {
-                                        noteIdToDelete = note.id
-                                        showDeleteDialog = true
+                                        // Long-press quick-delete only available to admins
+                                        if (isAdmin) {
+                                            noteIdToDelete = note.id
+                                            showDeleteDialog = true
+                                        }
                                     },
                                 )
                             }
